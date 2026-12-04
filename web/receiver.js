@@ -324,8 +324,14 @@
 
   /** Tracks as the TV's player sees them, labelled with what the phone read from the file. */
   function audioList() {
-    var t = current && current.native && current.tracks;
-    if (!t || !t.audio || t.audio.length < 2) return null;
+    if (!current || current.kind !== 'video') return null;
+    var t = current.native && current.tracks;
+    if (!t || !t.audio || !t.audio.length) {
+      // Web player: it can't switch, but show what the phone read from the file (one track).
+      var fi = current.audioInfo;
+      if (!fi || !fi.length) return null;
+      t = { audio: fi.map(function (f, k) { return { i: k }; }), selected: 0 };
+    }
     var info = current.audioInfo && current.audioInfo.length === t.audio.length ? current.audioInfo : null;
     var seen = {};
     var list = t.audio.map(function (a, k) {
@@ -346,7 +352,7 @@
 
   function selectAudio(i) {
     var list = audioList();
-    if (!list || !isFinite(i)) return;
+    if (!list || list.tracks.length < 2 || !current.native || !isFinite(i)) return;
     var pick = list.tracks.filter(function (x) { return x.i === i; })[0];
     if (!pick) return;
     Native.nativeSelectAudio(i);
@@ -358,6 +364,7 @@
   window.tvMenu = function () {
     var list = audioList();
     if (!list) return false;
+    if (list.tracks.length < 2) { toast('This video has one audio track: ' + list.tracks[0].label); return true; }
     var k = 0;
     list.tracks.forEach(function (x, n) { if (x.i === list.selected) k = n; });
     selectAudio(list.tracks[(k + 1) % list.tracks.length].i);

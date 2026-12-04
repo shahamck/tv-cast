@@ -210,7 +210,7 @@
       $('subsOffset').textContent = sb ? (sb.offset > 0 ? '+' : '') + Number(sb.offset || 0).toFixed(1) + 's' : '';
       Array.prototype.forEach.call(document.querySelectorAll('[data-suboff]'), function (b) { b.classList.toggle('hidden', !sb); });
     }
-    var al = isVideo && s.audio && s.audio.tracks && s.audio.tracks.length > 1 ? s.audio : null;
+    var al = isVideo && s.audio && s.audio.tracks && s.audio.tracks.length ? s.audio : null;
     $('audioRow').classList.toggle('hidden', !al);
     if (al) {
       var sel = $('audioSelect'), sig = JSON.stringify(al.tracks);
@@ -225,6 +225,9 @@
         });
       }
       if (document.activeElement !== sel) sel.value = String(al.selected);
+      var single = al.tracks.length < 2;
+      sel.disabled = single;
+      $('audioNote').classList.toggle('hidden', !single);
     }
     var mine = !!s.owner && s.owner === myId;
     if (mine && activeSent >= 0) resumeInfo = { idx: activeSent, t: s.t || 0 };
@@ -676,7 +679,9 @@
 
   // ------------------------------------------------------------------ boot
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible' && token && (!ws || ws.readyState > 1)) checkToken();
+    if (document.visibilityState !== 'visible' || !token) return;
+    if (!ws || ws.readyState > 1) checkToken();
+    else if (ws.readyState === 1) send({ type: 'status?' }); // phones pause background pages; refresh what the TV is doing
   });
   checkToken();
 })();
