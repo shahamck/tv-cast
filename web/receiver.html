@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV Cast — Receiver</title>
+<link rel="stylesheet" href="receiver.css">
+</head>
+<body>
+<div id="idle" class="screen">
+  <header class="top">
+    <div class="mark">TV&nbsp;Cast</div>
+    <div class="clock" id="clock"></div>
+  </header>
+  <main class="idle-main">
+    <section class="steps">
+      <h1>Send anything<br>to this TV.</h1>
+      <ol>
+        <li><span class="n">01</span>Join the same Wi-Fi as the TV.</li>
+        <li><span class="n">02</span>Scan the code, or open<br><b class="url" id="url">…</b></li>
+        <li><span class="n">03</span>Enter the PIN</li>
+      </ol>
+      <div class="pin" id="pin">····</div>
+      <p class="fine">No app needed. Works in Safari and Chrome.</p>
+    </section>
+    <section class="qr-card">
+      <div id="qr" class="qr"></div>
+      <div class="qr-label">Scan with your phone camera</div>
+    </section>
+  </main>
+  <footer class="devices" id="devices"></footer>
+</div>
+
+<div id="stage" class="screen hidden">
+  <img id="image" class="media hidden" alt="">
+  <video id="video" class="media hidden" playsinline></video>
+  <video id="live" class="media hidden" playsinline autoplay muted></video>
+  <iframe id="frame" class="media hidden" allow="autoplay; fullscreen; encrypted-media" referrerpolicy="no-referrer"></iframe>
+  <div id="audio" class="audio-card hidden">
+    <div class="eq"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="audio-title" id="audioTitle"></div>
+  </div>
+  <div id="spinner" class="spinner hidden"></div>
+  <div id="hud" class="hud">
+    <div class="hud-row">
+      <div class="hud-title" id="hudTitle"></div>
+      <div class="hud-from" id="hudFrom"></div>
+    </div>
+    <div class="bar"><div class="fill" id="hudFill"></div></div>
+    <div class="hud-time"><span id="hudT">0:00</span><span id="hudD"></span></div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="vendor/qrcode.js"></script>
+<script src="receiver.js"></script>
+</body>
+</html>
