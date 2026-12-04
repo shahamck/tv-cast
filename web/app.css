@@ -123,3 +123,8 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bord
 .chip-btn { border: 1px solid var(--line); border-radius: 99px; padding: 6px 11px; font-size: 13px; font-weight: 600; cursor: pointer; background: var(--card); color: var(--fg); white-space: nowrap; }
 .chip-btn:active { transform: scale(.96); }
 .sheet-tip { font-size: 13px !important; margin-top: 14px; }
+
+/* audio track picker */
+.select-wrap { flex: 1; position: relative; min-width: 0; }
+.select-wrap::after { content: ""; position: absolute; right: 14px; top: 50%; width: 7px; height: 7px; border-right: 1.6px solid var(--mute); border-bottom: 1.6px solid var(--mute); transform: translateY(-70%) rotate(45deg); pointer-events: none; }
+#audioSelect { width: 100%; appearance: none; -webkit-appearance: none; font: 600 14px var(--sans); color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: 8px 34px 8px 14px; text-overflow: ellipsis; }

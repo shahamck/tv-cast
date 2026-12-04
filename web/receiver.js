@@ -114,6 +114,7 @@
       case 'rtc-stop': if (liveFrom === from && m.id === liveId) stopAll(); break;
       case 'status?': sendStatus(from); break;
       case 'subs': setSubs(m.off ? null : m, name); break;
+      case 'audio-track': selectAudio(Number(m.i)); break;
       case 'subs-offset': if (subs && isFinite(m.d)) { subs.offset = Math.round((subs.offset + Number(m.d)) * 10) / 10; toast('Subtitles ' + (subs.offset > 0 ? '+' : '') + subs.offset.toFixed(1) + 's'); sendStatus('*'); } break;
     }
   }
@@ -228,7 +229,10 @@
       v.classList.remove('hidden');
     }
     setSubs(kind === 'video' && m.subs ? m.subs : null);
-    if (kind === 'video' && NATIVE_FIRST.test(src) && goNative('')) return;
+    current.audioInfo = Array.isArray(m.audio) ? m.audio.slice(0, 32) : null;
+    // Only the native player can switch audio tracks, so multi-audio files start there.
+    var multiAudio = current.audioInfo && current.audioInfo.length > 1;
+    if (kind === 'video' && (NATIVE_FIRST.test(src) || multiAudio) && goNative('')) return;
     v.src = src;
     v.currentTime = 0;
     var p = v.play();
@@ -291,9 +295,74 @@
       }
       sendStatus('*');
     }
+    var tj = Native.nativeTracks ? String(Native.nativeTracks()) : '';
+    if (tj !== current.tracksJson) {
+      current.tracksJson = tj;
+      try { current.tracks = JSON.parse(tj); } catch (_) { current.tracks = null; }
+      sendStatus('*');
+    }
     updateHud();
     throttledStatus();
   }
+
+  // ------------------------------------------------------------------ audio tracks
+  var ISO3 = { eng: 'en', hin: 'hi', tam: 'ta', tel: 'te', mal: 'ml', kan: 'kn', ben: 'bn', mar: 'mr', guj: 'gu', pan: 'pa', urd: 'ur',
+    ori: 'or', asm: 'as', san: 'sa', nep: 'ne', sin: 'si', ara: 'ar', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', spa: 'es', ita: 'it',
+    por: 'pt', rus: 'ru', jpn: 'ja', kor: 'ko', chi: 'zh', zho: 'zh', tha: 'th', vie: 'vi', ind: 'id', msa: 'ms', may: 'ms', tur: 'tr',
+    per: 'fa', fas: 'fa', heb: 'he', dut: 'nl', nld: 'nl', pol: 'pl', swe: 'sv', nor: 'no', dan: 'da', fin: 'fi', gre: 'el', ell: 'el' };
+  var langNames = window.Intl && Intl.DisplayNames ? new Intl.DisplayNames(['en'], { type: 'language' }) : null;
+  function langName(code) {
+    code = String(code || '').toLowerCase().split(/[-_]/)[0];
+    if (!code || code === 'und' || code === 'mis' || code === 'zxx') return '';
+    var two = ISO3[code] || code;
+    try { var n = langNames && langNames.of(two); if (n && n.toLowerCase() !== two) return n; } catch (_) {}
+    return code.toUpperCase();
+  }
+  var MIME_CODEC = { 'audio/ac3': 'AC3', 'audio/ac4': 'AC4', 'audio/vnd.dts.uhd;profile=p2': 'DTS:X', 'audio/mhm1': 'MPEG-H', 'audio/eac3': 'E-AC3', 'audio/eac3-joc': 'Atmos', 'audio/mp4a-latm': 'AAC', 'audio/vnd.dts': 'DTS',
+    'audio/vnd.dts.hd': 'DTS-HD', 'audio/true-hd': 'TrueHD', 'audio/mpeg': 'MP3', 'audio/opus': 'Opus', 'audio/vorbis': 'Vorbis', 'audio/flac': 'FLAC', 'audio/raw': 'PCM' };
+  function channels(n) { return n === 1 ? 'Mono' : n === 2 ? 'Stereo' : n === 6 ? '5.1' : n === 8 ? '7.1' : n ? n + 'ch' : ''; }
+
+  /** Tracks as the TV's player sees them, labelled with what the phone read from the file. */
+  function audioList() {
+    var t = current && current.native && current.tracks;
+    if (!t || !t.audio || t.audio.length < 2) return null;
+    var info = current.audioInfo && current.audioInfo.length === t.audio.length ? current.audioInfo : null;
+    var seen = {};
+    var list = t.audio.map(function (a, k) {
+      var f = info ? info[k] : {};
+      var lang = langName(a.lang && a.lang !== 'und' ? a.lang : f.lang);
+      var title = a.label || f.title || '';
+      var parts = [lang || 'Track ' + (k + 1)];
+      if (title && title.toLowerCase() !== lang.toLowerCase()) parts.push(title);
+      var tech = [MIME_CODEC[a.mime] || f.codec || '', channels(a.ch || f.ch)].filter(Boolean).join(' ');
+      if (tech) parts.push(tech);
+      var label = parts.join(' · ') + (a.ok === false ? ' (not supported)' : '');
+      seen[label] = (seen[label] || 0) + 1;
+      return { i: a.i, label: label };
+    });
+    list.forEach(function (x, k) { if (seen[x.label] > 1) x.label += ' (' + (k + 1) + ')'; });
+    return { tracks: list, selected: t.selected };
+  }
+
+  function selectAudio(i) {
+    var list = audioList();
+    if (!list || !isFinite(i)) return;
+    var pick = list.tracks.filter(function (x) { return x.i === i; })[0];
+    if (!pick) return;
+    Native.nativeSelectAudio(i);
+    toast('Audio: ' + pick.label);
+    showHud();
+  }
+
+  // Menu on the remote during playback steps through the audio tracks.
+  window.tvMenu = function () {
+    var list = audioList();
+    if (!list) return false;
+    var k = 0;
+    list.tracks.forEach(function (x, n) { if (x.i === list.selected) k = n; });
+    selectAudio(list.tracks[(k + 1) % list.tracks.length].i);
+    return true;
+  };
 
   /** Position of whatever is playing: {t, d, paused} in seconds. */
   function mediaTime() {
@@ -408,6 +477,8 @@
       if (c.kind === 'live') s.liveFrom = liveFrom;
       if (c.owner) s.owner = c.owner;
       if (subs) s.subs = { name: subs.name, offset: subs.offset, count: subs.cues.length };
+      var al = c.kind === 'video' && audioList();
+      if (al) s.audio = al;
     } else s.kind = 'idle';
     send(to || '*', s);
   }

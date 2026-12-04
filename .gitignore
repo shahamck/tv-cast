@@ -4,3 +4,4 @@ dev/.build/
 dev/.data/
 keystore/
 .DS_Store
+libs/

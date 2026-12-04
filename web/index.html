@@ -55,6 +55,10 @@
       <button class="icon-btn big" id="playBtn" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="playIcon"><path d="M7 5v14l12-7z"/></svg></button>
       <button class="icon-btn" data-skip="10" aria-label="Forward 10 seconds"><svg viewBox="0 0 24 24"><path d="M13 6l7 6-7 6zM4 6l7 6-7 6z"/></svg></button>
     </div>
+    <div class="subs-row hidden" id="audioRow">
+      <label class="label" for="audioSelect">Audio</label>
+      <div class="select-wrap"><select id="audioSelect" aria-label="Audio track"></select></div>
+    </div>
     <div class="subs-row hidden" id="subsRow">
       <span class="label">Subtitles</span>
       <span class="subs-name" id="subsName">Off</span>
@@ -156,6 +160,7 @@
 <div class="snack" id="snack"></div>
 
 <script src="subs.js"></script>
+<script src="media-info.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

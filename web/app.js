@@ -210,6 +210,22 @@
       $('subsOffset').textContent = sb ? (sb.offset > 0 ? '+' : '') + Number(sb.offset || 0).toFixed(1) + 's' : '';
       Array.prototype.forEach.call(document.querySelectorAll('[data-suboff]'), function (b) { b.classList.toggle('hidden', !sb); });
     }
+    var al = isVideo && s.audio && s.audio.tracks && s.audio.tracks.length > 1 ? s.audio : null;
+    $('audioRow').classList.toggle('hidden', !al);
+    if (al) {
+      var sel = $('audioSelect'), sig = JSON.stringify(al.tracks);
+      if (sel.dataset.sig !== sig) {
+        sel.dataset.sig = sig;
+        sel.innerHTML = '';
+        al.tracks.forEach(function (t) {
+          var o = document.createElement('option');
+          o.value = t.i;
+          o.textContent = t.label;
+          sel.appendChild(o);
+        });
+      }
+      if (document.activeElement !== sel) sel.value = String(al.selected);
+    }
     var mine = !!s.owner && s.owner === myId;
     if (mine && activeSent >= 0) resumeInfo = { idx: activeSent, t: s.t || 0 };
     else if (s.kind !== undefined) resumeInfo = null;
@@ -374,6 +390,11 @@
         first = false;
         var ready = match ? loadSubs(match).then(function (sb) { item.subs = sb; snack('Subtitles added: ' + sb.name); }, subsError)
           : item.kind === 'video' && isFirst ? askSubs(item) : Promise.resolve();
+        // Read the file's audio-track list (headers only) so the TV can offer a choice like VLC.
+        if (item.kind === 'video' && window.TVMediaInfo) {
+          var tracks = TVMediaInfo.audioTracks(orig).then(function (t) { item.audio = t; });
+          ready = Promise.all([ready, tracks]);
+        }
         if (isFirst) {
           if (match || item.kind !== 'video') keepAwake(true); // still inside the file-pick gesture
           ready.then(function () { playSent(idx); });
@@ -448,6 +469,10 @@
     }, subsError);
   }
 
+  $('audioSelect').addEventListener('change', function () {
+    send({ type: 'audio-track', i: Number(this.value) });
+    this.blur();
+  });
   $('subInput').addEventListener('change', function () { if (this.files[0]) attachSubs(this.files[0]); this.value = ''; });
   $('subOff').addEventListener('click', function () {
     if (activeSent >= 0 && sent[activeSent] && status.owner === myId) sent[activeSent].subs = null;
@@ -470,6 +495,7 @@
     registerStream(it.file).then(function (src) {
       var msg = { type: 'play', kind: it.kind, src: src, name: it.name, size: it.file.size, at: at || 0 };
       if (it.subs) { msg.subs = it.subs; }
+      if (it.audio) { msg.audio = it.audio; }
       send(msg);
     }).catch(function (e) { snack('Couldn’t stream: ' + e.message); });
   }

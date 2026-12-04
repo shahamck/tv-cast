@@ -7,7 +7,6 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.media.AudioManager;
-import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
@@ -22,7 +21,6 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.TextView;
-import android.widget.VideoView;
 
 import com.b1t.tvcast.core.CastServer;
 
@@ -32,8 +30,8 @@ import java.util.Locale;
  * Full-screen receiver. The UI and players live in a WebView showing the receiver
  * page served by {@link CastService}; this class adds what a web page can't do:
  * TV volume, handing YouTube links to the YouTube app, a full-screen browser
- * layer for web pages, and a native video layer (Android's MediaPlayer, which has
- * the TV's AC3 / DTS / HEVC decoders) that sits behind the transparent receiver page.
+ * layer for web pages, and a native video layer ({@link NativePlayer}, ExoPlayer with
+ * the TV's AC3 / DTS / HEVC decoders and audio-track switching) behind the transparent page.
  */
 public class MainActivity extends Activity {
     private FrameLayout root;
@@ -43,25 +41,7 @@ public class MainActivity extends Activity {
     private boolean resumed;
     private int receiverPort;
 
-    // Native player state, written on the UI thread, read by the JS bridge.
-    private VideoView nativeVideo;
-    private volatile String nativeStatus = "idle";
-    private volatile int nativePos, nativeDur;
-    private final Runnable nativeTick = new Runnable() {
-        @Override public void run() {
-            if (nativeVideo == null) return;
-            try {
-                nativePos = nativeVideo.getCurrentPosition();
-                int d = nativeVideo.getDuration();
-                if (d > 0) nativeDur = d;
-                if ("playing".equals(nativeStatus) || "paused".equals(nativeStatus)) {
-                    nativeStatus = nativeVideo.isPlaying() ? "playing" : "paused";
-                }
-            } catch (IllegalStateException ignored) {
-            }
-            root.postDelayed(this, 100); // fine enough for subtitle timing
-        }
-    };
+    private NativePlayer nativePlayer;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -79,6 +59,7 @@ public class MainActivity extends Activity {
         root.addView(hint);
         setContentView(root);
         hideSystemUi();
+        nativePlayer = new NativePlayer(this, root);
 
         startForegroundService(new Intent(this, CastService.class));
         new Thread(() -> {
@@ -129,66 +110,6 @@ public class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                 | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
-    }
-
-    // ------------------------------------------------------------ native video layer
-
-    private void nativeStart(String url) {
-        nativeStop();
-        nativeVideo = new VideoView(this);
-        nativeStatus = "preparing";
-        nativePos = 0;
-        nativeDur = 0;
-        nativeVideo.setOnPreparedListener(mp -> {
-            nativeStatus = "playing";
-            mp.setOnInfoListener((p, what, extra) -> {
-                if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) nativeStatus = "buffering";
-                else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END) nativeStatus = "playing";
-                return false;
-            });
-            nativeVideo.start();
-        });
-        nativeVideo.setOnCompletionListener(mp -> nativeStatus = "ended");
-        nativeVideo.setOnErrorListener((mp, what, extra) -> {
-            Log.w(CastService.TAG, "native player error " + what + "/" + extra);
-            nativeStatus = "error";
-            return true; // no system dialog
-        });
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -1, android.view.Gravity.CENTER);
-        root.addView(nativeVideo, 0, lp); // behind the receiver page
-        nativeVideo.setVideoURI(Uri.parse(url));
-        root.removeCallbacks(nativeTick);
-        root.post(nativeTick);
-        if (receiver != null) receiver.requestFocus();
-    }
-
-    private void nativeStop() {
-        root.removeCallbacks(nativeTick);
-        if (nativeVideo != null) {
-            nativeVideo.stopPlayback();
-            root.removeView(nativeVideo);
-            nativeVideo = null;
-        }
-        nativeStatus = "idle";
-    }
-
-    private void nativeControl(String action, double value) {
-        VideoView v = nativeVideo;
-        if (v == null) return;
-        try {
-            switch (action) {
-                case "toggle": if (v.isPlaying()) v.pause(); else v.start(); break;
-                case "play": v.start(); break;
-                case "pause": v.pause(); break;
-                case "seek": v.seekTo((int) Math.max(0, value * 1000)); break;
-                case "skip": v.seekTo((int) Math.max(0, v.getCurrentPosition() + value * 1000)); break;
-                case "stop": nativeStop(); return;
-            }
-            if (!"preparing".equals(nativeStatus) && !"error".equals(nativeStatus)) {
-                nativeStatus = v.isPlaying() ? "playing" : "paused";
-            }
-        } catch (IllegalStateException ignored) {
-        }
     }
 
     // ------------------------------------------------------------ web page layer
@@ -247,6 +168,20 @@ public class MainActivity extends Activity {
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         // Menu on the idle screen: forget every paired phone and show a new PIN.
         if (keyCode == KeyEvent.KEYCODE_MENU && overlay == null) {
+            if (receiver != null) {
+                receiver.evaluateJavascript("window.tvMenu ? window.tvMenu() : false", v -> {
+                    if (!"true".equals(v)) showForgetDialog();
+                });
+            } else {
+                showForgetDialog();
+            }
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    private void showForgetDialog() {
+        {
             new AlertDialog.Builder(this)
                     .setTitle("Forget paired devices?")
                     .setMessage("Every phone and computer will need the new PIN to connect again.")
@@ -256,9 +191,7 @@ public class MainActivity extends Activity {
                     })
                     .setNegativeButton("Cancel", null)
                     .show();
-            return true;
         }
-        return super.onKeyDown(keyCode, event);
     }
 
     @Override protected void onResume() {
@@ -274,7 +207,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         closeOverlay();
-        nativeStop();
+        nativePlayer.stop();
         if (receiver != null) {
             receiver.destroy();
             receiver = null;
@@ -330,18 +263,31 @@ public class MainActivity extends Activity {
         public void nativePlay(String url) {
             Uri u = Uri.parse(url);
             if (!"http".equals(u.getScheme()) && !"https".equals(u.getScheme())) return;
-            runOnUiThread(() -> nativeStart(url));
+            runOnUiThread(() -> {
+                nativePlayer.start(url);
+                if (receiver != null) receiver.requestFocus(); // keep remote keys going to the page
+            });
         }
 
         @JavascriptInterface
         public void nativeControl(String action, double value) {
-            runOnUiThread(() -> MainActivity.this.nativeControl(action, value));
+            runOnUiThread(() -> nativePlayer.control(action, value));
         }
 
         /** {"state":"idle|preparing|playing|paused|buffering|ended|error","t":seconds,"d":seconds} */
         @JavascriptInterface
         public String nativeState() {
-            return "{\"state\":\"" + nativeStatus + "\",\"t\":" + nativePos / 1000.0 + ",\"d\":" + nativeDur / 1000.0 + "}";
+            return nativePlayer.stateJson();
+        }
+
+        @JavascriptInterface
+        public String nativeTracks() {
+            return nativePlayer.tracksJson();
+        }
+
+        @JavascriptInterface
+        public void nativeSelectAudio(int index) {
+            runOnUiThread(() -> nativePlayer.selectAudio(index));
         }
 
         @JavascriptInterface

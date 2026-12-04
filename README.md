@@ -19,6 +19,7 @@ page that the TV itself serves.
 | Send a YouTube / web link | ✓ (or drag a link onto the page, or paste) | ✓ |
 | Play videos & music from the device (streamed, nothing stored on the TV) | ✓ (also drag & drop) | ✓ (keep Safari open, screen on) |
 | Show photos | ✓ | ✓ (HEIC photos are converted to JPEG) |
+| Choose the audio track (dual-audio MKV/MP4), like VLC | ✓ | ✓ |
 | Subtitles for videos (SRT, VTT, ASS) | ✓ | ✓ |
 | Take a photo/video and send it | – | ✓ |
 | Play / pause / seek / TV volume / stop | ✓ | ✓ |
@@ -42,9 +43,10 @@ from web pages. Uploads are deleted when the app restarts.
 
 ```
 core/src/…/core/   CastServer (HTTP, WebSocket relay, uploads, Range streaming), Tls (self-signed cert), Util
-android/           AndroidManifest, MainActivity (WebView + native bridge), CastService, BootReceiver, res/
+android/           AndroidManifest, MainActivity (WebView + native bridge), NativePlayer (ExoPlayer), CastService, BootReceiver, res/
 web/               index.html + app.js/css (sender), receiver.html/js/css (TV screen), vendor/qrcode.js (MIT)
 dev/DevMain.java   runs the same server on the Mac
+libs.sh            downloads Media3 ExoPlayer + Guava into libs/ (pinned SHA-256)
 build.sh           javac → d8 → aapt2 → zipalign → apksigner  ⇒  dist/tv-cast.apk
 sideload.sh        adb install over the network
 dev.sh             local test server
@@ -61,10 +63,13 @@ brew install --cask android-commandlinetools
 ```
 
 ```bash
-yes | sdkmanager --sdk_root=/opt/homebrew/share/android-commandlinetools "platform-tools" "build-tools;34.0.0" "platforms;android-34"
+yes | sdkmanager --sdk_root=/opt/homebrew/share/android-commandlinetools "platform-tools" "build-tools;37.0.0" "platforms;android-34"
 ```
 
-No Gradle or Android Studio is needed. `build.sh` calls the SDK tools directly.
+No Gradle or Android Studio is needed. `build.sh` calls the SDK tools directly. The first build
+runs `libs.sh`, which downloads ExoPlayer (AndroidX Media3 1.11.1) and Guava from Google Maven and
+Maven Central and refuses any file whose SHA-256 doesn't match the pinned one. Build-tools 37 is
+needed because older `d8` versions crash on Media3's bytecode.
 
 ## Build
 
@@ -127,11 +132,16 @@ You can turn **USB debugging** off again. Turn it back on before you install an 
   their timing in 0.5 s steps, or turn them off. SRT, WebVTT and ASS/SSA work, in UTF-8,
   UTF-16 or Windows-1252. The TV page draws them, so they work in both players.
   Subtitle tracks built into MKV files aren't shown yet.
+- **Audio tracks.** When a video is picked, the phone reads its track list from the file
+  (MKV/WebM and MP4/MOV headers only). Videos with more than one audio track play in the TV
+  player, and the Now Playing card gets an **Audio** menu, e.g. "Hindi · Hindi Dub · AC3 5.1".
+  Switching happens mid-movie without restarting. On the TV remote, **Menu** during a video
+  steps through the audio tracks (when nothing plays, Menu still offers to forget paired devices).
 - **Two players.** MP4/WebM play in the page's own player. MKV/AVI/TS files, and files the
   web player can't decode (e.g. AC3/DTS audio, which it plays silently), switch to Android's
-  MediaPlayer with the TV's hardware decoders (AC3, E-AC3, DTS, DTS-HD, HEVC). Play, pause,
-  seek and stop from the phone work in both. The Mi video player can't be used: it only
-  opens local files.
+  ExoPlayer, which uses the TV's hardware decoders (AC3, E-AC3, DTS, DTS-HD, HEVC). Play, pause,
+  seek and stop from the phone work in both. (The Mi video player only opens local files, and
+  the TV's built-in Android player hides all but one audio track of an MKV, so neither is used.)
 - **Wi-Fi is the limit.** This TV is on 2.4 GHz with a weak signal (about −70 dBm), which
   measured ~10 Mbps. That's fine for most 1080p movies (2–6 Mbps), tight for high-bitrate
   rips, and not enough for 4K. Moving the TV to the router's 5 GHz network, or using an
