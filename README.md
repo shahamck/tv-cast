@@ -19,6 +19,7 @@ page that the TV itself serves.
 | Send a YouTube / web link | ✓ (or drag a link onto the page, or paste) | ✓ |
 | Play videos & music from the device (streamed, nothing stored on the TV) | ✓ (also drag & drop) | ✓ (keep Safari open, screen on) |
 | Show photos | ✓ | ✓ (HEIC photos are converted to JPEG) |
+| Subtitles for videos (SRT, VTT, ASS) | ✓ | ✓ |
 | Take a photo/video and send it | – | ✓ |
 | Play / pause / seek / TV volume / stop | ✓ | ✓ |
 | Mirror a tab, window or screen (WebRTC) | ✓ in secure mode | iOS can't capture the screen |
@@ -120,6 +121,12 @@ You can turn **USB debugging** off again. Turn it back on before you install an 
   page for 256 KB blocks as its player needs them, so the TV's 1.4 GB of free space doesn't
   matter. Keep the sending page open: if it closes, the TV stops and says so, and reopening
   the page picks up where it left off. Photos are still uploaded, since they're small.
+- **Subtitles.** Picking a video from the device asks "Add subtitles?". Pick a subtitle file
+  together with the video (same name, e.g. `Movie.mkv` + `Movie.en.srt`) and it's added
+  without asking. While a video plays, the Now Playing card can add or change subtitles, shift
+  their timing in 0.5 s steps, or turn them off. SRT, WebVTT and ASS/SSA work, in UTF-8,
+  UTF-16 or Windows-1252. The TV page draws them, so they work in both players.
+  Subtitle tracks built into MKV files aren't shown yet.
 - **Two players.** MP4/WebM play in the page's own player. MKV/AVI/TS files, and files the
   web player can't decode (e.g. AC3/DTS audio, which it plays silently), switch to Android's
   MediaPlayer with the TV's hardware decoders (AC3, E-AC3, DTS, DTS-HD, HEVC). Play, pause,

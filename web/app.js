@@ -199,6 +199,17 @@
       $('tDur').textContent = fmt(s.d);
     }
     if (!volDragging && isFinite(s.volume)) $('volume').value = s.volume;
+    var isVideo = s.kind === 'video';
+    $('subsRow').classList.toggle('hidden', !isVideo);
+    if (isVideo) {
+      var sb = s.subs;
+      $('subsName').textContent = sb ? sb.name : 'Off';
+      $('subAdd').firstChild.textContent = sb ? 'Change' : 'Add';
+      $('subOff').classList.toggle('hidden', !sb);
+      $('subsOffset').classList.toggle('hidden', !sb);
+      $('subsOffset').textContent = sb ? (sb.offset > 0 ? '+' : '') + Number(sb.offset || 0).toFixed(1) + 's' : '';
+      Array.prototype.forEach.call(document.querySelectorAll('[data-suboff]'), function (b) { b.classList.toggle('hidden', !sb); });
+    }
     var mine = !!s.owner && s.owner === myId;
     if (mine && activeSent >= 0) resumeInfo = { idx: activeSent, t: s.t || 0 };
     else if (s.kind !== undefined) resumeInfo = null;
@@ -296,6 +307,7 @@
   // ------------------------------------------------------------------ files
   function kindOf(file) {
     var t = file.type || '', n = file.name || '';
+    if (window.TVSubs && TVSubs.isSubtitle(file)) return 'subtitle';
     if (/^image\//.test(t) || /\.(jpe?g|png|gif|webp|heic|heif|avif)$/i.test(n)) return 'image';
     if (/^audio\//.test(t) || /\.(mp3|m4a|aac|wav|flac|ogg|opus)$/i.test(n)) return 'audio';
     return 'video';
@@ -339,22 +351,40 @@
   function sendFiles(files) {
     files = Array.prototype.slice.call(files || []);
     if (!files.length) return;
+    // Subtitle files picked along with videos are matched to them by name.
+    var subFiles = files.filter(function (f) { return kindOf(f) === 'subtitle'; });
+    files = files.filter(function (f) { return kindOf(f) !== 'subtitle'; });
+    if (!files.length) {
+      // Only a subtitle file: add it to whatever video is playing.
+      if (status.kind === 'video') attachSubs(subFiles[0]);
+      else snack('Pick a video to go with the subtitles');
+      return;
+    }
     var first = true;
     var chain = Promise.resolve();
     files.forEach(function (orig) {
+      // Videos and music are streamed from this device; photos are small, so they're uploaded.
+      if (kindOf(orig) !== 'image') {
+        var item = { name: orig.name || 'Video', kind: kindOf(orig), file: orig, thumb: null, subs: null };
+        var match = subFiles.filter(function (sf) { return TVSubs.matches(orig, sf); })[0]
+          || (files.length === 1 && subFiles.length === 1 ? subFiles[0] : null);
+        sent.push(item);
+        renderSent();
+        var idx = sent.length - 1, isFirst = first;
+        first = false;
+        var ready = match ? loadSubs(match).then(function (sb) { item.subs = sb; snack('Subtitles added: ' + sb.name); }, subsError)
+          : item.kind === 'video' && isFirst ? askSubs(item) : Promise.resolve();
+        if (isFirst) {
+          if (match || item.kind !== 'video') keepAwake(true); // still inside the file-pick gesture
+          ready.then(function () { playSent(idx); });
+        }
+        return;
+      }
       var row = document.createElement('div');
       row.className = 'q';
       row.innerHTML = '<div class="q-row"><span class="q-name"></span><span class="q-pct">0%</span></div><div class="q-bar"><i></i></div>';
       row.querySelector('.q-name').textContent = orig.name || 'Camera';
       $('queue').appendChild(row);
-      // Videos and music are streamed from this device; photos are small, so they're uploaded.
-      if (kindOf(orig) !== 'image') {
-        row.remove();
-        sent.push({ name: orig.name || 'Video', kind: kindOf(orig), file: orig, thumb: null });
-        renderSent();
-        if (first) { first = false; playSent(sent.length - 1); }
-        return;
-      }
       chain = chain.then(function () {
         return prepare(orig).then(function (file) {
           return upload(file, row).then(function (j) {
@@ -374,6 +404,62 @@
     });
   }
 
+  // ------------------------------------------------------------------ subtitles
+  function loadSubs(file) {
+    return file.arrayBuffer().then(function (buf) {
+      var name = (file.name || 'Subtitles').replace(/\.[^.]+$/, '');
+      return { name: name, cues: TVSubs.parse(TVSubs.decode(buf), file.name) };
+    });
+  }
+  function subsError(e) { snack(e && e.message ? e.message : 'Couldn’t read those subtitles'); }
+
+  /** Asks whether to add subtitles to a video that was picked without them. Resolves when answered. */
+  function askSubs(item) {
+    return new Promise(function (resolve) {
+      var sheet = $('subSheet'), pick = $('subPick');
+      $('subSheetBody').textContent = item.name;
+      sheet.classList.remove('hidden');
+      function done(subs) {
+        sheet.classList.add('hidden');
+        pick.onchange = null;
+        $('subSkip').onclick = null;
+        sheet.onclick = null;
+        item.subs = subs || null;
+        resolve();
+      }
+      $('subSkip').onclick = function () { keepAwake(true); done(null); };
+      sheet.onclick = function (e) { if (e.target === sheet) done(null); };
+      pick.onchange = function () {
+        var f = pick.files && pick.files[0];
+        pick.value = '';
+        if (!f) return;
+        keepAwake(true);
+        loadSubs(f).then(function (sb) { done(sb); }, function (e) { subsError(e); done(null); });
+      };
+    });
+  }
+
+  /** Adds or replaces subtitles on the video that's playing now. */
+  function attachSubs(file) {
+    loadSubs(file).then(function (sb) {
+      if (activeSent >= 0 && sent[activeSent] && status.owner === myId) sent[activeSent].subs = sb;
+      send({ type: 'subs', name: sb.name, cues: sb.cues });
+      snack('Subtitles added: ' + sb.name);
+    }, subsError);
+  }
+
+  $('subInput').addEventListener('change', function () { if (this.files[0]) attachSubs(this.files[0]); this.value = ''; });
+  $('subOff').addEventListener('click', function () {
+    if (activeSent >= 0 && sent[activeSent] && status.owner === myId) sent[activeSent].subs = null;
+    send({ type: 'subs', off: true });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-suboff]'), function (b) {
+    b.addEventListener('click', function () { send({ type: 'subs-offset', d: Number(b.dataset.suboff) }); });
+  });
+  // iOS greys out file types it doesn't know (.srt, .ass) when they're listed, so let it show everything.
+  if (isIOS) Array.prototype.forEach.call(document.querySelectorAll('.sub-input'), function (i) { i.removeAttribute('accept'); });
+
+
   function playSent(i, at) {
     var it = sent[i];
     if (!it) return;
@@ -382,7 +468,9 @@
     if (!it.file) { send({ type: 'play', kind: it.kind, src: it.src, name: it.name }); return; }
     keepAwake(true); // inside the tap / file-pick gesture, so the phone allows it
     registerStream(it.file).then(function (src) {
-      send({ type: 'play', kind: it.kind, src: src, name: it.name, size: it.file.size, at: at || 0 });
+      var msg = { type: 'play', kind: it.kind, src: src, name: it.name, size: it.file.size, at: at || 0 };
+      if (it.subs) { msg.subs = it.subs; }
+      send(msg);
     }).catch(function (e) { snack('Couldn’t stream: ' + e.message); });
   }
 

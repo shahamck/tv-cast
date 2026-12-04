@@ -59,7 +59,7 @@ public class MainActivity extends Activity {
                 }
             } catch (IllegalStateException ignored) {
             }
-            root.postDelayed(this, 250);
+            root.postDelayed(this, 100); // fine enough for subtitle timing
         }
     };
 

@@ -114,3 +114,12 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; bord
 .drop { position: fixed; inset: 12px; border: 2px dashed var(--accent); border-radius: 24px; background: rgba(1,89,251,.08); display: flex; align-items: center; justify-content: center; font-weight: 600; color: var(--accent); z-index: 20; pointer-events: none; }
 .snack { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translate(-50%, 20px); opacity: 0; background: var(--fg); color: var(--bg); padding: 11px 18px; border-radius: 12px; font-size: 14px; transition: .25s; pointer-events: none; max-width: 90vw; z-index: 30; }
 .snack.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* subtitles */
+.subs-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.subs-name { font-size: 14px; flex: 1; min-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subs-actions { display: flex; align-items: center; gap: 6px; }
+.subs-offset { font: 12px var(--mono); color: var(--mute); min-width: 40px; text-align: center; }
+.chip-btn { border: 1px solid var(--line); border-radius: 99px; padding: 6px 11px; font-size: 13px; font-weight: 600; cursor: pointer; background: var(--card); color: var(--fg); white-space: nowrap; }
+.chip-btn:active { transform: scale(.96); }
+.sheet-tip { font-size: 13px !important; margin-top: 14px; }

@@ -9,7 +9,7 @@
     idle: $('idle'), stage: $('stage'), image: $('image'), video: $('video'), live: $('live'),
     frame: $('frame'), audio: $('audio'), audioTitle: $('audioTitle'), spinner: $('spinner'),
     hud: $('hud'), hudTitle: $('hudTitle'), hudFrom: $('hudFrom'), hudFill: $('hudFill'),
-    hudT: $('hudT'), hudD: $('hudD'), toast: $('toast'), devices: $('devices')
+    hudT: $('hudT'), hudD: $('hudD'), toast: $('toast'), devices: $('devices'), subs: $('subs')
   };
 
   var info = {};
@@ -113,6 +113,8 @@
       case 'rtc-ice': if (m.id === liveId) addIce(from, m.candidate); break;
       case 'rtc-stop': if (liveFrom === from && m.id === liveId) stopAll(); break;
       case 'status?': sendStatus(from); break;
+      case 'subs': setSubs(m.off ? null : m, name); break;
+      case 'subs-offset': if (subs && isFinite(m.d)) { subs.offset = Math.round((subs.offset + Number(m.d)) * 10) / 10; toast('Subtitles ' + (subs.offset > 0 ? '+' : '') + subs.offset.toFixed(1) + 's'); sendStatus('*'); } break;
     }
   }
 
@@ -138,6 +140,7 @@
     stopLive();
     if (Native && Native.closeWeb) Native.closeWeb();
     hideMedia();
+    setSubs(null);
     current = null;
     els.stage.classList.add('hidden');
     els.idle.classList.remove('hidden');
@@ -224,6 +227,7 @@
     } else {
       v.classList.remove('hidden');
     }
+    setSubs(kind === 'video' && m.subs ? m.subs : null);
     if (kind === 'video' && NATIVE_FIRST.test(src) && goNative('')) return;
     v.src = src;
     v.currentTime = 0;
@@ -403,6 +407,7 @@
       }
       if (c.kind === 'live') s.liveFrom = liveFrom;
       if (c.owner) s.owner = c.owner;
+      if (subs) s.subs = { name: subs.name, offset: subs.offset, count: subs.cues.length };
     } else s.kind = 'idle';
     send(to || '*', s);
   }
@@ -502,6 +507,53 @@
     if (!remoteSet) pendingIce.push(c);
     else pc.addIceCandidate(c).catch(function () {});
   }
+
+  // ------------------------------------------------------------------ subtitles
+  var subs = null; // { name, cues: [[start, end, html]], offset }
+  var subsShown = '';
+
+  function esc(t) {
+    return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/&lt;(\/?)([ibu])&gt;/gi, '<$1$2>'); // only <i> <b> <u> survive
+  }
+
+  function setSubs(m, fromName) {
+    if (!m || !m.cues || !m.cues.length) {
+      subs = null;
+    } else {
+      var cues = [];
+      for (var i = 0; i < m.cues.length && i < 20000; i++) {
+        var c = m.cues[i];
+        if (c && isFinite(c[0]) && isFinite(c[1])) cues.push([Number(c[0]), Number(c[1]), esc(c[2])]);
+      }
+      cues.sort(function (a, b) { return a[0] - b[0]; });
+      subs = { name: String(m.name || 'Subtitles').slice(0, 80), cues: cues, offset: 0 };
+      if (fromName) toast('Subtitles on: ' + subs.name);
+    }
+    renderSubs();
+    if (fromName) sendStatus('*');
+  }
+
+  function renderSubs() {
+    var html = '';
+    if (subs && current && current.kind === 'video') {
+      var t = mediaTime().t - subs.offset, cues = subs.cues;
+      // last cue starting at or before t, then any overlapping ones just before it
+      var lo = 0, hi = cues.length - 1, at = -1;
+      while (lo <= hi) {
+        var mid = (lo + hi) >> 1;
+        if (cues[mid][0] <= t) { at = mid; lo = mid + 1; } else hi = mid - 1;
+      }
+      var lines = [];
+      for (var i = at; i >= 0 && i > at - 8; i--) if (cues[i][1] > t) lines.unshift(cues[i][2]);
+      html = lines.join('\n');
+    }
+    if (html !== subsShown) {
+      subsShown = html;
+      els.subs.innerHTML = html ? '<span>' + html + '</span>' : '';
+    }
+  }
+  setInterval(renderSubs, 100);
 
   // ------------------------------------------------------------------ TV remote
   document.addEventListener('keydown', function (e) {

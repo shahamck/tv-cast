@@ -55,6 +55,17 @@
       <button class="icon-btn big" id="playBtn" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="playIcon"><path d="M7 5v14l12-7z"/></svg></button>
       <button class="icon-btn" data-skip="10" aria-label="Forward 10 seconds"><svg viewBox="0 0 24 24"><path d="M13 6l7 6-7 6zM4 6l7 6-7 6z"/></svg></button>
     </div>
+    <div class="subs-row hidden" id="subsRow">
+      <span class="label">Subtitles</span>
+      <span class="subs-name" id="subsName">Off</span>
+      <div class="subs-actions">
+        <button class="chip-btn hidden" type="button" data-suboff="-0.5" title="Show subtitles earlier">−0.5s</button>
+        <span class="subs-offset hidden" id="subsOffset"></span>
+        <button class="chip-btn hidden" type="button" data-suboff="0.5" title="Show subtitles later">+0.5s</button>
+        <label class="chip-btn" id="subAdd">Add<input type="file" class="sub-input" id="subInput" accept=".srt,.vtt,.ass,.ssa" hidden></label>
+        <button class="chip-btn hidden" type="button" id="subOff">Off</button>
+      </div>
+    </div>
     <div class="controls hidden" id="galleryControls">
       <button class="icon-btn" id="prevBtn" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button>
       <span class="count" id="galleryCount"></span>
@@ -74,7 +85,7 @@
 
   <div class="tiles">
     <label class="tile" id="filesTile">
-      <input type="file" id="fileInput" accept="image/*,video/*,audio/*" multiple hidden>
+      <input type="file" id="fileInput" accept="image/*,video/*,audio/*,.srt,.vtt,.ass,.ssa" multiple hidden>
       <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6" /><circle cx="16" cy="9" r="1.6"/></svg>
       <b>Photos &amp; videos</b><span>From this device</span>
     </label>
@@ -116,6 +127,19 @@
   </footer>
 </section>
 
+<!-- Subtitles prompt, shown when a video is picked without a matching subtitle file -->
+<div class="sheet-bg hidden" id="subSheet">
+  <div class="sheet">
+    <h2>Add subtitles?</h2>
+    <p id="subSheetBody"></p>
+    <div class="sheet-actions">
+      <button class="btn" id="subSkip" type="button">Play without</button>
+      <label class="btn primary">Choose file<input type="file" class="sub-input" id="subPick" accept=".srt,.vtt,.ass,.ssa" hidden></label>
+    </div>
+    <p class="sheet-tip">SRT, VTT or ASS. Pick the subtitle file together with the video and it's added automatically.</p>
+  </div>
+</div>
+
 <!-- Secure-mode sheet -->
 <div class="sheet-bg hidden" id="sheet">
   <div class="sheet">
@@ -131,6 +155,7 @@
 <div class="drop hidden" id="drop">Drop to send to the TV</div>
 <div class="snack" id="snack"></div>
 
+<script src="subs.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
